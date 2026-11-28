@@ -1,16 +1,24 @@
-import java.util.HashMap;
-import java.util.Map;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 /**
- * 系统主启动类（V1.1 用户注册功能）
- * 增量改造：删除 V1.0 硬编码账号，改用 HashMap 动态存储，新增注册功能与菜单。
- * 本阶段仍为单类实现，仅抽离独立校验方法，落实单一职责（校验与主交互分离）。
+ * 系统主启动类（V1.2 面向对象封装：User 实体类重构）
+ * 增量改造（基于 V1.1）：HashMap<String,String> 升级为 List<User>，
+ * 注册时保存角色与注册时间，实体仅承载数据。本阶段仍为单类实现，
+ * 仅做数据模型升级，为后续分层迭代铺垫。
  */
 public class SystemMain {
 
-    // 内存存储用户账号密码：key=用户名，value=密码
-    private static final Map<String, String> userMap = new HashMap<>();
+    // 内存存储全部用户对象（V1.2：由 Map 升级为 List<User>）
+    private static final List<User> userList = new ArrayList<>();
+
+    // 内置固定测试账号（V1.0 基线，随实体化恢复并补全角色/注册时间）
+    static {
+        userList.add(new User("admin", "123456", "admin", LocalDateTime.now()));
+        userList.add(new User("student", "123456", "student", LocalDateTime.now()));
+    }
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
@@ -47,9 +55,16 @@ public class SystemMain {
         System.out.print("请输入密码：");
         String password = scanner.nextLine();
 
-        String stored = userMap.get(username);
-        if (stored != null && stored.equals(password)) {
-            System.out.println("登录成功！欢迎您，【" + username + "】");
+        User matched = null;
+        for (User u : userList) {
+            if (u.getUsername().equals(username) && u.getPassword().equals(password)) {
+                matched = u;
+                break;
+            }
+        }
+        if (matched != null) {
+            String roleText = "admin".equals(matched.getRole()) ? "管理员" : "学生";
+            System.out.println("登录成功！欢迎您，【" + roleText + "】" + matched.getUsername());
         } else {
             System.out.println("登录失败：账号或密码错误！");
         }
@@ -61,6 +76,10 @@ public class SystemMain {
         String username = scanner.nextLine();
         System.out.print("请输入密码：");
         String password = scanner.nextLine();
+        System.out.println("请选择角色：1.管理员  2.学生");
+        System.out.print("请选择：");
+        String roleChoice = scanner.nextLine();
+        String role = "1".equals(roleChoice) ? "admin" : "student";
 
         // 账号校验
         String usernameMsg = validateUsername(username);
@@ -74,14 +93,19 @@ public class SystemMain {
             System.out.println("注册失败：" + passwordMsg);
             return;
         }
-        // 用户名唯一查重
-        if (userMap.containsKey(username)) {
-            System.out.println("注册失败：用户名已存在，禁止重复注册！");
-            return;
+        // 用户名唯一查重（遍历 List）
+        for (User u : userList) {
+            if (u.getUsername().equals(username)) {
+                System.out.println("注册失败：用户名已存在，禁止重复注册！");
+                return;
+            }
         }
 
-        userMap.put(username, password);
-        System.out.println("注册成功！您现在可以使用该账号登录。");
+        // 构造对象 -> 写入集合 -> 再展示
+        User user = new User(username, password, role, LocalDateTime.now());
+        userList.add(user);
+        System.out.println("注册成功！用户信息如下：");
+        System.out.println(user.toString());
     }
 
     // 账号校验：非空
