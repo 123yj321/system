@@ -4,10 +4,11 @@ import java.util.List;
 import java.util.Scanner;
 
 /**
- * 系统主启动类（V1.3 IO 文件持久化）
- * 增量改造（基于 V1.2）：新增 FileUtil 工具类封装文件读写，
- * 程序启动自动加载 user.txt，注册用户自动落盘，解决重启数据丢失。
- * 本阶段仍为单类实现，仅将 IO 操作抽离到工具类，业务逻辑保留
+ * 系统主启动类（V1.4 自定义异常）
+ * 增量改造（基于 V1.3）：新增自定义异常体系，登录/注册/数据校验失败处主动抛出业务异常，
+ * 程序入口统一捕获 BusinessException，仅输出中文友好提示，屏蔽底层堆栈（开闭原则：
+ * 后续新增错误场景只需新增异常类，无需修改入口捕获逻辑）。
+ * 本阶段仍为单类实现，异常类独立，业务逻辑保留
  */
 public class SystemMain {
 
@@ -33,19 +34,24 @@ public class SystemMain {
             System.out.print("请选择：");
             String choice = scanner.nextLine();
 
-            switch (choice) {
-                case "1":
-                    login(scanner);
-                    break;
-                case "2":
-                    register(scanner);
-                    break;
-                case "0":
-                    System.out.println("已退出系统，再见！");
-                    scanner.close();
-                    return;
-                default:
-                    System.out.println("无效选项，请重新选择！");
+            try {
+                switch (choice) {
+                    case "1":
+                        login(scanner);
+                        break;
+                    case "2":
+                        register(scanner);
+                        break;
+                    case "0":
+                        System.out.println("已退出系统，再见！");
+                        scanner.close();
+                        return;
+                    default:
+                        System.out.println("无效选项，请重新选择！");
+                }
+            } catch (BusinessException e) {
+                // 统一捕获业务异常，只输出中文友好提示，屏蔽底层堆栈信息
+                System.out.println(e.getMessage());
             }
         }
     }
@@ -59,17 +65,19 @@ public class SystemMain {
 
         User matched = null;
         for (User u : userList) {
-            if (u.getUsername().equals(username) && u.getPassword().equals(password)) {
+            if (u.getUsername().equals(username)) {
                 matched = u;
                 break;
             }
         }
-        if (matched != null) {
-            String roleText = "admin".equals(matched.getRole()) ? "管理员" : "学生";
-            System.out.println("登录成功！欢迎您，【" + roleText + "】" + matched.getUsername());
-        } else {
-            System.out.println("登录失败：账号或密码错误！");
+        if (matched == null) {
+            throw new UserNotFoundException("登录失败：用户不存在！");
         }
+        if (!matched.getPassword().equals(password)) {
+            throw new PasswordErrorException("登录失败：密码错误！");
+        }
+        String roleText = "admin".equals(matched.getRole()) ? "管理员" : "学生";
+        System.out.println("登录成功！欢迎您，【" + roleText + "】" + matched.getUsername());
     }
 
     // 注册
@@ -83,23 +91,14 @@ public class SystemMain {
         String roleChoice = scanner.nextLine();
         String role = "1".equals(roleChoice) ? "admin" : "student";
 
-        // 账号校验
-        String usernameMsg = validateUsername(username);
-        if (usernameMsg != null) {
-            System.out.println("注册失败：" + usernameMsg);
-            return;
-        }
-        // 密码合法性校验
-        String passwordMsg = validatePassword(password);
-        if (passwordMsg != null) {
-            System.out.println("注册失败：" + passwordMsg);
-            return;
-        }
+        // 数据校验：失败主动抛出自定义异常
+        validateUsername(username);
+        validatePassword(password);
+
         // 用户名唯一查重（遍历 List）
         for (User u : userList) {
             if (u.getUsername().equals(username)) {
-                System.out.println("注册失败：用户名已存在，禁止重复注册！");
-                return;
+                throw new UserExistsException("注册失败：用户名已存在，禁止重复注册！");
             }
         }
 
@@ -111,22 +110,20 @@ public class SystemMain {
         System.out.println(user.toString());
     }
 
-    // 账号校验：非空
-    private static String validateUsername(String username) {
+    // 账号校验：非空，失败抛出参数异常
+    private static void validateUsername(String username) {
         if (username == null || username.trim().isEmpty()) {
-            return "用户名不能为空！";
+            throw new ParamEmptyException("注册失败：用户名不能为空！");
         }
-        return null;
     }
 
-    // 密码合法性校验：非空且长度≥6
-    private static String validatePassword(String password) {
+    // 密码合法性校验：非空且长度≥6，失败抛出参数异常
+    private static void validatePassword(String password) {
         if (password == null || password.isEmpty()) {
-            return "密码不能为空！";
+            throw new ParamEmptyException("注册失败：密码不能为空！");
         }
         if (password.length() < 6) {
-            return "密码长度不能少于6位！";
+            throw new ParamEmptyException("注册失败：密码长度不能少于6位！");
         }
-        return null;
     }
 }
