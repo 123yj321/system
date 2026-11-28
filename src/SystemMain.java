@@ -4,23 +4,25 @@ import java.util.List;
 import java.util.Scanner;
 
 /**
- * 系统主启动类（V1.2 面向对象封装：User 实体类重构）
- * 增量改造（基于 V1.1）：HashMap<String,String> 升级为 List<User>，
- * 注册时保存角色与注册时间，实体仅承载数据。本阶段仍为单类实现，
- * 仅做数据模型升级，为后续分层迭代铺垫。
+ * 系统主启动类（V1.3 IO 文件持久化）
+ * 增量改造（基于 V1.2）：新增 FileUtil 工具类封装文件读写，
+ * 程序启动自动加载 user.txt，注册用户自动落盘，解决重启数据丢失。
+ * 本阶段仍为单类实现，仅将 IO 操作抽离到工具类，业务逻辑保留
  */
 public class SystemMain {
 
-    // 内存存储全部用户对象（V1.2：由 Map 升级为 List<User>）
-    private static final List<User> userList = new ArrayList<>();
-
-    // 内置固定测试账号（V1.0 基线，随实体化恢复并补全角色/注册时间）
-    static {
-        userList.add(new User("admin", "123456", "admin", LocalDateTime.now()));
-        userList.add(new User("student", "123456", "student", LocalDateTime.now()));
-    }
+    // 内存存储全部用户对象
+    private static List<User> userList = new ArrayList<>();
 
     public static void main(String[] args) {
+        // 程序启动：自动加载用户数据；首次运行无文件则初始化内置账号并落盘
+        userList = FileUtil.loadUsers();
+        if (userList.isEmpty()) {
+            userList.add(new User("admin", "123456", "admin", LocalDateTime.now()));
+            userList.add(new User("student", "123456", "student", LocalDateTime.now()));
+            FileUtil.saveUsers(userList);
+        }
+
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
@@ -101,9 +103,10 @@ public class SystemMain {
             }
         }
 
-        // 构造对象 -> 写入集合 -> 再展示
+        // 构造对象 -> 写入集合 -> 落盘保存 -> 再展示
         User user = new User(username, password, role, LocalDateTime.now());
         userList.add(user);
+        FileUtil.saveUsers(userList);
         System.out.println("注册成功！用户信息如下：");
         System.out.println(user.toString());
     }
