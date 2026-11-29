@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Scanner;
 
 /**
- * 系统主启动类（V2.0 校园资源核心模块）
- * 增量改造（基于 V1.4）：在保留用户模块基础上，新增校园资源实体、内存管理、
- * resource.txt 持久化、角色权限控制。管理员拥有资源增删改查，学生仅查可预约资源。
- * 本阶段仍为单类实现（业务逻辑保留在主类），实体与工具类独立
+ * 系统主启动类（V2.1 统一返回结果封装 Result）
+ * 增量改造（基于 V2.0）：用户、资源模块全部业务方法统一返回 Result<T>，
+ * 不再裸返回 boolean / null / 原始对象；业务层抛异常，方法内捕获转为 Result.fail，
+ * 控制台层只读取 Result 的 success / msg / data 进行展示。
  */
 public class SystemMain {
 
@@ -41,7 +41,6 @@ public class SystemMain {
             FileUtil.saveResources(resourceList);
         }
 
-        // 显式指定 UTF-8 解码输入，与文件读写编码保持一致
         Scanner scanner = new Scanner(System.in, StandardCharsets.UTF_8);
 
         while (true) {
@@ -55,11 +54,18 @@ public class SystemMain {
             try {
                 switch (choice) {
                     case "1":
-                        login(scanner);          // 登录失败抛异常，不会进入子菜单
-                        showRoleMenu(scanner);   // 登录成功才进入角色菜单
+                        Result<User> loginResult = login(scanner);
+                        System.out.println(loginResult.getMsg());
+                        if (loginResult.isSuccess()) {
+                            showRoleMenu(scanner);
+                        }
                         break;
                     case "2":
-                        register(scanner);
+                        Result<User> regResult = register(scanner);
+                        System.out.println(regResult.getMsg());
+                        if (regResult.isSuccess() && regResult.getData() != null) {
+                            System.out.println(regResult.getData().toString());
+                        }
                         break;
                     case "0":
                         System.out.println("已退出系统，再见！");
@@ -69,13 +75,13 @@ public class SystemMain {
                         System.out.println("无效选项，请重新选择！");
                 }
             } catch (BusinessException e) {
-                // 统一捕获业务异常，只输出中文友好提示，屏蔽底层堆栈信息
+                // 顶层兜底：未被 Result 化的逃逸异常，统一输出友好提示，屏蔽底层堆栈
                 System.out.println(e.getMessage());
             }
         }
     }
 
-    // 登录成功后根据角色展示对应菜单
+    // 登录成功后根据角色展示对应菜单（控制台层：只读取 Result 展示，不写业务逻辑）
     private static void showRoleMenu(Scanner scanner) {
         boolean isAdmin = "admin".equals(currentUser.getRole());
         while (true) {
@@ -95,18 +101,43 @@ public class SystemMain {
             try {
                 if (isAdmin) {
                     switch (choice) {
-                        case "1":
-                            addResource(scanner);
+                        case "1": {
+                            Result<CampusResource> r = addResource(scanner);
+                            System.out.println(r.getMsg());
+                            if (r.isSuccess() && r.getData() != null) {
+                                System.out.println(r.getData().toString());
+                            }
                             break;
-                        case "2":
-                            listAllResources();
+                        }
+                        case "2": {
+                            Result<List<CampusResource>> r = listAllResources();
+                            System.out.println(r.getMsg());
+                            if (r.isSuccess() && r.getData() != null) {
+                                if (r.getData().isEmpty()) {
+                                    System.out.println("暂无资源数据。");
+                                } else {
+                                    System.out.println("===== 全部资源列表 =====");
+                                    for (CampusResource res : r.getData()) {
+                                        System.out.println("ID=" + res.getId() + " | 名称=" + res.getName() + " | 类型=" + res.getType()
+                                                + " | 状态=" + res.getStatus() + " | 位置=" + res.getLocation());
+                                    }
+                                }
+                            }
                             break;
-                        case "3":
-                            updateResource(scanner);
+                        }
+                        case "3": {
+                            Result<CampusResource> r = updateResource(scanner);
+                            System.out.println(r.getMsg());
+                            if (r.isSuccess() && r.getData() != null) {
+                                System.out.println(r.getData().toString());
+                            }
                             break;
-                        case "4":
-                            deleteResource(scanner);
+                        }
+                        case "4": {
+                            Result<Void> r = deleteResource(scanner);
+                            System.out.println(r.getMsg());
                             break;
+                        }
                         case "0":
                             System.out.println("已退出登录。");
                             currentUser = null;
@@ -116,9 +147,22 @@ public class SystemMain {
                     }
                 } else {
                     switch (choice) {
-                        case "1":
-                            listAvailableResources();
+                        case "1": {
+                            Result<List<CampusResource>> r = listAvailableResources();
+                            System.out.println(r.getMsg());
+                            if (r.isSuccess() && r.getData() != null) {
+                                if (r.getData().isEmpty()) {
+                                    System.out.println("暂无可预约资源。");
+                                } else {
+                                    System.out.println("===== 可预约资源列表 =====");
+                                    for (CampusResource res : r.getData()) {
+                                        System.out.println("ID=" + res.getId() + " | 名称=" + res.getName() + " | 类型=" + res.getType()
+                                                + " | 位置=" + res.getLocation());
+                                    }
+                                }
+                            }
                             break;
+                        }
                         case "0":
                             System.out.println("已退出登录。");
                             currentUser = null;
@@ -128,65 +172,71 @@ public class SystemMain {
                     }
                 }
             } catch (BusinessException e) {
-                // 子菜单内统一捕获，操作失败仍停留在当前菜单
+                // 子菜单兜底：操作失败仍停留在当前菜单，屏蔽底层堆栈
                 System.out.println(e.getMessage());
             }
         }
     }
 
-    // ===================== 用户模块（保留 V1.4 逻辑） =====================
+    // ===================== 用户模块（返回值标准化为 Result） =====================
 
-    private static void login(Scanner scanner) {
-        System.out.print("请输入账号：");
-        String username = scanner.nextLine();
-        System.out.print("请输入密码：");
-        String password = scanner.nextLine();
+    private static Result<User> login(Scanner scanner) {
+        try {
+            System.out.print("请输入账号：");
+            String username = scanner.nextLine();
+            System.out.print("请输入密码：");
+            String password = scanner.nextLine();
 
-        User matched = null;
-        for (User u : userList) {
-            if (u.getUsername().equals(username)) {
-                matched = u;
-                break;
+            User matched = null;
+            for (User u : userList) {
+                if (u.getUsername().equals(username)) {
+                    matched = u;
+                    break;
+                }
             }
+            if (matched == null) {
+                throw new UserNotFoundException("登录失败：用户不存在！");
+            }
+            if (!matched.getPassword().equals(password)) {
+                throw new PasswordErrorException("登录失败：密码错误！");
+            }
+            currentUser = matched;
+            String roleText = "admin".equals(matched.getRole()) ? "管理员" : "学生";
+            return Result.success("登录成功！欢迎您，【" + roleText + "】" + matched.getUsername(), matched);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
         }
-        if (matched == null) {
-            throw new UserNotFoundException("登录失败：用户不存在！");
-        }
-        if (!matched.getPassword().equals(password)) {
-            throw new PasswordErrorException("登录失败：密码错误！");
-        }
-        currentUser = matched;
-        String roleText = "admin".equals(matched.getRole()) ? "管理员" : "学生";
-        System.out.println("登录成功！欢迎您，【" + roleText + "】" + matched.getUsername());
     }
 
-    private static void register(Scanner scanner) {
-        System.out.print("请输入用户名：");
-        String username = scanner.nextLine();
-        System.out.print("请输入密码：");
-        String password = scanner.nextLine();
-        System.out.println("请选择角色：1.管理员  2.学生");
-        System.out.print("请选择：");
-        String roleChoice = scanner.nextLine();
-        String role = "1".equals(roleChoice) ? "admin" : "student";
+    private static Result<User> register(Scanner scanner) {
+        try {
+            System.out.print("请输入用户名：");
+            String username = scanner.nextLine();
+            System.out.print("请输入密码：");
+            String password = scanner.nextLine();
+            System.out.println("请选择角色：1.管理员  2.学生");
+            System.out.print("请选择：");
+            String roleChoice = scanner.nextLine();
+            String role = "1".equals(roleChoice) ? "admin" : "student";
 
-        // 数据校验：失败主动抛出自定义异常
-        validateUsername(username);
-        validatePassword(password);
+            // 数据校验：失败主动抛出自定义异常，由本方法捕获转为 Result.fail
+            validateUsername(username);
+            validatePassword(password);
 
-        // 用户名唯一查重（遍历 List）
-        for (User u : userList) {
-            if (u.getUsername().equals(username)) {
-                throw new UserExistsException("注册失败：用户名已存在，禁止重复注册！");
+            // 用户名唯一查重
+            for (User u : userList) {
+                if (u.getUsername().equals(username)) {
+                    throw new UserExistsException("注册失败：用户名已存在，禁止重复注册！");
+                }
             }
-        }
 
-        // 构造对象 -> 写入集合 -> 落盘保存 -> 再展示
-        User user = new User(username, password, role, LocalDateTime.now());
-        userList.add(user);
-        FileUtil.saveUsers(userList);
-        System.out.println("注册成功！用户信息如下：");
-        System.out.println(user.toString());
+            User user = new User(username, password, role, LocalDateTime.now());
+            userList.add(user);
+            FileUtil.saveUsers(userList);
+            return Result.success("注册成功！用户信息如下：", user);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
+        }
     }
 
     private static void validateUsername(String username) {
@@ -204,7 +254,7 @@ public class SystemMain {
         }
     }
 
-    // ===================== 资源模块（V2.0 新增） =====================
+    // ===================== 资源模块（返回值标准化为 Result） =====================
 
     // 权限校验：仅管理员可执行写操作（落实"学生越权抛异常"规则）
     private static void checkAdminPermission() {
@@ -213,7 +263,7 @@ public class SystemMain {
         }
     }
 
-    // 生成全局唯一资源 ID（递增整数）
+    // 生成全局唯一资源 ID（递增整数）—— 内部工具方法，非业务结果
     private static String generateResourceId() {
         int max = 0;
         for (CampusResource r : resourceList) {
@@ -228,14 +278,18 @@ public class SystemMain {
         return String.valueOf(max + 1);
     }
 
-    // 按 ID 查找资源，找不到抛自定义业务异常
-    private static CampusResource findResourceById(String id) {
-        for (CampusResource r : resourceList) {
-            if (r.getId().equals(id)) {
-                return r;
+    // 按 ID 查找资源：找到返回 success 携带对象，找不到返回 fail
+    private static Result<CampusResource> findResourceById(String id) {
+        try {
+            for (CampusResource r : resourceList) {
+                if (r.getId().equals(id)) {
+                    return Result.success("查询成功", r);
+                }
             }
+            throw new ResourceNotFoundException("操作失败：ID 为 " + id + " 的资源不存在！");
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
         }
-        throw new ResourceNotFoundException("操作失败：ID 为 " + id + " 的资源不存在！");
     }
 
     // 校验状态只能在规定三种之间切换
@@ -245,109 +299,118 @@ public class SystemMain {
         }
     }
 
-    // 检查资源是否存在预约记录（V2.0 预约模块尚未开发，预留扩展点；待后续任务填充）
+    // 检查资源是否存在预约记录（预约模块尚未开发，预留扩展点；待后续任务填充）
     private static boolean hasReservation(String resourceId) {
         return false;
     }
 
     // 新增校园资源
-    private static void addResource(Scanner scanner) {
-        checkAdminPermission();
-        System.out.print("请输入资源名称：");
-        String name = scanner.nextLine();
-        System.out.print("请输入资源类型（教室/实验室/设备/场地）：");
-        String type = scanner.nextLine();
-        System.out.print("请输入位置：");
-        String location = scanner.nextLine();
-        System.out.print("请输入资源描述（可留空）：");
-        String description = scanner.nextLine();
+    private static Result<CampusResource> addResource(Scanner scanner) {
+        try {
+            checkAdminPermission();
+            System.out.print("请输入资源名称：");
+            String name = scanner.nextLine();
+            System.out.print("请输入资源类型（教室/实验室/设备/场地）：");
+            String type = scanner.nextLine();
+            System.out.print("请输入位置：");
+            String location = scanner.nextLine();
+            System.out.print("请输入资源描述（可留空）：");
+            String description = scanner.nextLine();
 
-        if (name == null || name.trim().isEmpty()) {
-            throw new ParamEmptyException("新增失败：资源名称不能为空！");
+            if (name == null || name.trim().isEmpty()) {
+                throw new ParamEmptyException("新增失败：资源名称不能为空！");
+            }
+
+            CampusResource r = new CampusResource(generateResourceId(), name.trim(), type, STATUS_AVAILABLE, location, description);
+            resourceList.add(r);
+            FileUtil.saveResources(resourceList);
+            return Result.success("新增成功！资源信息：", r);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
         }
-
-        CampusResource r = new CampusResource(generateResourceId(), name.trim(), type, STATUS_AVAILABLE, location, description);
-        resourceList.add(r);
-        FileUtil.saveResources(resourceList);
-        System.out.println("新增成功！资源信息：");
-        System.out.println(r.toString());
     }
 
     // 查询全部资源列表（管理员）
-    private static void listAllResources() {
-        checkAdminPermission();
-        if (resourceList.isEmpty()) {
-            System.out.println("暂无资源数据。");
-            return;
-        }
-        System.out.println("===== 全部资源列表 =====");
-        for (CampusResource r : resourceList) {
-            System.out.println("ID=" + r.getId() + " | 名称=" + r.getName() + " | 类型=" + r.getType()
-                    + " | 状态=" + r.getStatus() + " | 位置=" + r.getLocation());
+    private static Result<List<CampusResource>> listAllResources() {
+        try {
+            checkAdminPermission();
+            return Result.success("查询全部资源成功", new ArrayList<>(resourceList));
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
         }
     }
 
     // 查询【可预约】资源列表（学生只读，自动过滤占用/停用）
-    private static void listAvailableResources() {
-        System.out.println("===== 可预约资源列表 =====");
-        boolean found = false;
+    private static Result<List<CampusResource>> listAvailableResources() {
+        List<CampusResource> available = new ArrayList<>();
         for (CampusResource r : resourceList) {
             if (STATUS_AVAILABLE.equals(r.getStatus())) {
-                System.out.println("ID=" + r.getId() + " | 名称=" + r.getName() + " | 类型=" + r.getType()
-                        + " | 位置=" + r.getLocation());
-                found = true;
+                available.add(r);
             }
         }
-        if (!found) {
-            System.out.println("暂无可预约资源。");
-        }
+        return Result.success("查询可预约资源成功", available);
     }
 
     // 修改资源信息
-    private static void updateResource(Scanner scanner) {
-        checkAdminPermission();
-        System.out.print("请输入要修改的资源 ID：");
-        String id = scanner.nextLine();
-        CampusResource r = findResourceById(id);
+    private static Result<CampusResource> updateResource(Scanner scanner) {
+        try {
+            checkAdminPermission();
+            System.out.print("请输入要修改的资源 ID：");
+            String id = scanner.nextLine();
+            Result<CampusResource> fr = findResourceById(id);
+            if (!fr.isSuccess()) {
+                return Result.fail(fr.getMsg());
+            }
+            CampusResource r = fr.getData();
 
-        System.out.print("请输入新名称（回车不修改）：");
-        String name = scanner.nextLine();
-        System.out.print("请输入新类型（回车不修改）：");
-        String type = scanner.nextLine();
-        System.out.print("请输入新位置（回车不修改）：");
-        String location = scanner.nextLine();
-        System.out.print("请输入新状态 AVAILABLE/OCCUPIED/DISABLED（回车不修改）：");
-        String status = scanner.nextLine();
+            System.out.print("请输入新名称（回车不修改）：");
+            String name = scanner.nextLine();
+            System.out.print("请输入新类型（回车不修改）：");
+            String type = scanner.nextLine();
+            System.out.print("请输入新位置（回车不修改）：");
+            String location = scanner.nextLine();
+            System.out.print("请输入新状态 AVAILABLE/OCCUPIED/DISABLED（回车不修改）：");
+            String status = scanner.nextLine();
 
-        if (name != null && !name.isEmpty()) {
-            r.setName(name);
+            if (name != null && !name.isEmpty()) {
+                r.setName(name);
+            }
+            if (type != null && !type.isEmpty()) {
+                r.setType(type);
+            }
+            if (location != null && !location.isEmpty()) {
+                r.setLocation(location);
+            }
+            if (status != null && !status.isEmpty()) {
+                validateStatus(status);
+                r.setStatus(status);
+            }
+            FileUtil.saveResources(resourceList);
+            return Result.success("修改成功！", r);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
         }
-        if (type != null && !type.isEmpty()) {
-            r.setType(type);
-        }
-        if (location != null && !location.isEmpty()) {
-            r.setLocation(location);
-        }
-        if (status != null && !status.isEmpty()) {
-            validateStatus(status);
-            r.setStatus(status);
-        }
-        FileUtil.saveResources(resourceList);
-        System.out.println("修改成功！");
-        System.out.println(r.toString());
     }
 
     // 删除资源
-    private static void deleteResource(Scanner scanner) {
-        checkAdminPermission();
-        System.out.print("请输入要删除的资源 ID：");
-        String id = scanner.nextLine();
-        CampusResource r = findResourceById(id);
-        if (hasReservation(id)) {
-            throw new BusinessException("删除失败：该资源存在预约记录，禁止删除！");
+    private static Result<Void> deleteResource(Scanner scanner) {
+        try {
+            checkAdminPermission();
+            System.out.print("请输入要删除的资源 ID：");
+            String id = scanner.nextLine();
+            Result<CampusResource> fr = findResourceById(id);
+            if (!fr.isSuccess()) {
+                return Result.fail(fr.getMsg());
+            }
+            CampusResource r = fr.getData();
+            if (hasReservation(id)) {
+                throw new BusinessException("删除失败：该资源存在预约记录，禁止删除！");
+            }
+            resourceList.remove(r);
+            FileUtil.saveResources(resourceList);
+            return Result.success("删除成功！已删除资源：" + r.getName());
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
         }
-        resourceList.remove(r);
-        FileUtil.saveResources(resourceList);
-        System.out.println("删除成功！已删除资源：" + r.getName());
     }
 }
