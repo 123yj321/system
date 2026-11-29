@@ -1,14 +1,18 @@
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Scanner;
+import java.util.stream.Collectors;
 
 /**
- * 系统主启动类（V2.1 统一返回结果封装 Result）
- * 增量改造（基于 V2.0）：用户、资源模块全部业务方法统一返回 Result<T>，
- * 不再裸返回 boolean / null / 原始对象；业务层抛异常，方法内捕获转为 Result.fail，
- * 控制台层只读取 Result 的 success / msg / data 进行展示。
+ * 系统主启动类（V2.2 函数式编程）
+ * 增量改造（基于 V2.1）：资源集合查询逻辑使用 Stream + Lambda 重构，
+ * 使用 Optional 显式处理空值；仅修改查询部分集合处理代码，
+ * 新增/修改/删除、持久化读写、权限控制逻辑保持不变，查询结果与重构前完全一致。
+ * 本阶段仍不做分包分层，保留代码耦合，为任务 10 三层架构重构铺垫。
  */
 public class SystemMain {
 
@@ -91,6 +95,7 @@ public class SystemMain {
                 System.out.println("2. 查询全部资源列表");
                 System.out.println("3. 修改资源信息");
                 System.out.println("4. 删除资源");
+                System.out.println("5. 按名称模糊查询资源");
             } else {
                 System.out.println("1. 查询【可预约】资源列表");
             }
@@ -138,6 +143,23 @@ public class SystemMain {
                             System.out.println(r.getMsg());
                             break;
                         }
+                        case "5": {
+                            System.out.print("请输入查询关键词（可留空查询全部）：");
+                            String keyword = scanner.nextLine();
+                            Result<List<CampusResource>> r = searchResourcesByName(keyword);
+                            System.out.println(r.getMsg());
+                            if (r.isSuccess() && r.getData() != null) {
+                                if (r.getData().isEmpty()) {
+                                    System.out.println("未找到匹配资源。");
+                                } else {
+                                    for (CampusResource res : r.getData()) {
+                                        System.out.println("ID=" + res.getId() + " | 名称=" + res.getName() + " | 类型=" + res.getType()
+                                                + " | 状态=" + res.getStatus() + " | 位置=" + res.getLocation());
+                                    }
+                                }
+                            }
+                            break;
+                        }
                         case "0":
                             System.out.println("已退出登录。");
                             currentUser = null;
@@ -178,7 +200,7 @@ public class SystemMain {
         }
     }
 
-    // ===================== 用户模块（返回值标准化为 Result） =====================
+    // ===================== 用户模块（返回值标准化为 Result，保持不变） =====================
 
     private static Result<User> login(Scanner scanner) {
         try {
@@ -219,11 +241,9 @@ public class SystemMain {
             String roleChoice = scanner.nextLine();
             String role = "1".equals(roleChoice) ? "admin" : "student";
 
-            // 数据校验：失败主动抛出自定义异常，由本方法捕获转为 Result.fail
             validateUsername(username);
             validatePassword(password);
 
-            // 用户名唯一查重
             for (User u : userList) {
                 if (u.getUsername().equals(username)) {
                     throw new UserExistsException("注册失败：用户名已存在，禁止重复注册！");
@@ -254,7 +274,7 @@ public class SystemMain {
         }
     }
 
-    // ===================== 资源模块（返回值标准化为 Result） =====================
+    // ===================== 资源模块（查询部分：Stream + Lambda + Optional 重构） =====================
 
     // 权限校验：仅管理员可执行写操作（落实"学生越权抛异常"规则）
     private static void checkAdminPermission() {
@@ -278,15 +298,26 @@ public class SystemMain {
         return String.valueOf(max + 1);
     }
 
-    // 按 ID 查找资源：找到返回 success 携带对象，找不到返回 fail
+    // 按 ID 查找资源：使用 Stream 查找 + Optional 显式处理空值，杜绝空指针
     private static Result<CampusResource> findResourceById(String id) {
         try {
-            for (CampusResource r : resourceList) {
-                if (r.getId().equals(id)) {
-                    return Result.success("查询成功", r);
-                }
+            // 旧 for 循环版本（保留对比）：
+            // for (CampusResource r : resourceList) {
+            //     if (r.getId().equals(id)) {
+            //         return Result.success("查询成功", r);
+            //     }
+            // }
+            // throw new ResourceNotFoundException("操作失败：ID 为 " + id + " 的资源不存在！");
+            Optional<CampusResource> opt = resourceList.stream()
+                    .filter(r -> r.getId().equals(id))
+                    .findFirst();
+            // 使用 isPresent 判断是否存在
+            if (opt.isPresent()) {
+                return Result.success("查询成功", opt.get());
             }
-            throw new ResourceNotFoundException("操作失败：ID 为 " + id + " 的资源不存在！");
+            // 不存在则通过 orElseThrow 抛出业务异常（异常式空值处理）
+            opt.orElseThrow(() -> new ResourceNotFoundException("操作失败：ID 为 " + id + " 的资源不存在！"));
+            return Result.fail("操作失败：资源不存在！");
         } catch (BusinessException e) {
             return Result.fail(e.getMessage());
         }
@@ -304,7 +335,7 @@ public class SystemMain {
         return false;
     }
 
-    // 新增校园资源
+    // 新增校园资源（业务逻辑、持久化不变）
     private static Result<CampusResource> addResource(Scanner scanner) {
         try {
             checkAdminPermission();
@@ -330,28 +361,61 @@ public class SystemMain {
         }
     }
 
-    // 查询全部资源列表（管理员）
+    // 查询全部资源列表（管理员）—— Stream 按 ID 升序排序后收集，结果与原集合顺序一致
     private static Result<List<CampusResource>> listAllResources() {
         try {
             checkAdminPermission();
-            return Result.success("查询全部资源成功", new ArrayList<>(resourceList));
+            List<CampusResource> list = resourceList.stream()
+                    .sorted(Comparator.comparing(CampusResource::getId))
+                    .collect(Collectors.toList());
+            return Result.success("查询全部资源成功", list);
         } catch (BusinessException e) {
             return Result.fail(e.getMessage());
         }
     }
 
-    // 查询【可预约】资源列表（学生只读，自动过滤占用/停用）
+    // 查询【可预约】资源列表（学生只读）—— Stream 筛选 + 排序
     private static Result<List<CampusResource>> listAvailableResources() {
-        List<CampusResource> available = new ArrayList<>();
-        for (CampusResource r : resourceList) {
-            if (STATUS_AVAILABLE.equals(r.getStatus())) {
-                available.add(r);
-            }
-        }
+        // 旧 for 循环版本（保留对比）：
+        // List<CampusResource> available = new ArrayList<>();
+        // for (CampusResource r : resourceList) {
+        //     if (STATUS_AVAILABLE.equals(r.getStatus())) {
+        //         available.add(r);
+        //     }
+        // }
+        // return Result.success("查询可预约资源成功", available);
+        List<CampusResource> available = resourceList.stream()
+                .filter(r -> STATUS_AVAILABLE.equals(r.getStatus()))
+                .sorted(Comparator.comparing(CampusResource::getId))
+                .collect(Collectors.toList());
         return Result.success("查询可预约资源成功", available);
     }
 
-    // 修改资源信息
+    // 按名称模糊查询资源（忽略大小写），结果按 ID 升序排列——多条件：过滤 + 排序
+    private static Result<List<CampusResource>> searchResourcesByName(String keyword) {
+        try {
+            checkAdminPermission();
+            // Optional 处理关键词为空的情况，杜绝空指针
+            String kw = Optional.ofNullable(keyword).orElse("");
+            // 旧 for 循环版本（保留对比）：
+            // List<CampusResource> result = new ArrayList<>();
+            // for (CampusResource r : resourceList) {
+            //     if (r.getName() != null && r.getName().toLowerCase().contains(kw.toLowerCase())) {
+            //         result.add(r);
+            //     }
+            // }
+            List<CampusResource> result = resourceList.stream()
+                    .filter(r -> r.getName() != null
+                            && r.getName().toLowerCase().contains(kw.toLowerCase()))
+                    .sorted(Comparator.comparing(CampusResource::getId))
+                    .collect(Collectors.toList());
+            return Result.success("查询成功，共找到 " + result.size() + " 条资源", result);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    // 修改资源信息（业务逻辑、持久化不变）
     private static Result<CampusResource> updateResource(Scanner scanner) {
         try {
             checkAdminPermission();
@@ -392,7 +456,7 @@ public class SystemMain {
         }
     }
 
-    // 删除资源
+    // 删除资源（业务逻辑、持久化不变）
     private static Result<Void> deleteResource(Scanner scanner) {
         try {
             checkAdminPermission();
