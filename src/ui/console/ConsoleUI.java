@@ -128,8 +128,9 @@ public class ConsoleUI {
                 System.out.println("4. 删除资源");
                 System.out.println("5. 按名称模糊查询资源");
                 System.out.println("6. 查询全部预约记录");
-                System.out.println("7. 预约审核操作（按 recordId）");
-                System.out.println("8. 按条件查询预约");
+                System.out.println("7. 查看待审核预约列表");
+                System.out.println("8. 预约审核操作（通过/驳回）");
+                System.out.println("9. 按条件查询预约");
             } else {
                 System.out.println("1. 查询【可预约】资源列表");
                 System.out.println("2. 提交预约申请");
@@ -247,20 +248,38 @@ public class ConsoleUI {
                 break;
             }
             case "7": {
+                Result<List<ReserveRecord>> r = reserveService.listPending(currentUser);
+                System.out.println(r.getMsg());
+                if (r.isSuccess() && r.getData() != null) {
+                    if (r.getData().isEmpty()) {
+                        System.out.println("暂无待审核预约。");
+                    } else {
+                        System.out.println("===== 待审核预约列表 =====");
+                        printReserveList(r.getData());
+                    }
+                }
+                break;
+            }
+            case "8": {
                 System.out.print("请输入要审核的预约记录 ID：");
                 String recordId = scanner.nextLine();
                 System.out.println("请选择审核结果：1.通过  2.驳回");
                 System.out.print("请选择：");
                 String auditChoice = scanner.nextLine();
+                String rejectReason = null;
+                if ("2".equals(auditChoice)) {
+                    System.out.print("请输入驳回原因：");
+                    rejectReason = scanner.nextLine();
+                }
                 if ("1".equals(auditChoice) || "2".equals(auditChoice)) {
-                    Result<Void> r = reserveService.audit(currentUser, recordId, "1".equals(auditChoice));
+                    Result<Void> r = reserveService.audit(currentUser, recordId, "1".equals(auditChoice), rejectReason);
                     System.out.println(r.getMsg());
                 } else {
                     System.out.println("审核失败：无效选项，请选择 1 或 2！");
                 }
                 break;
             }
-            case "8": {
+            case "9": {
                 System.out.print("请输入资源 ID 筛选（回车跳过）：");
                 String rid = scanner.nextLine();
                 System.out.print("请输入申请人用户名筛选（回车跳过）：");

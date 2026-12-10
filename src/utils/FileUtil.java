@@ -196,11 +196,14 @@ public class FileUtil {
                 + "," + (r.getReserveStartTime() == null ? "" : r.getReserveStartTime().format(RESERVE_TIME_FMT))
                 + "," + (r.getReserveEndTime() == null ? "" : r.getReserveEndTime().format(RESERVE_TIME_FMT))
                 + "," + (r.getStatus() == null ? "" : r.getStatus().name())
-                + "," + safe(r.getRemark());
+                + "," + safe(r.getRemark())
+                + "," + safe(r.getRejectReason())
+                + "," + (r.getAuditTime() == null ? "" : r.getAuditTime().format(RESERVE_TIME_FMT));
     }
 
     private static ReserveRecord parseReserveRecord(String line) {
-        String[] parts = line.split(",", 8);
+        // 兼容旧版数据（8 字段，无 rejectReason/auditTime）：缺省字段置空
+        String[] parts = line.split(",", 10);
         if (parts.length < 7) {
             return null;
         }
@@ -214,6 +217,14 @@ public class FileUtil {
             r.setReserveEndTime(LocalDateTime.parse(parts[5], RESERVE_TIME_FMT));
             r.setStatus(ReserveStatus.valueOf(parts[6]));
             r.setRemark(parts.length >= 8 ? parts[7] : "");
+            r.setRejectReason(parts.length >= 9 ? parts[8] : "");
+            if (parts.length >= 10 && parts[9] != null && !parts[9].isEmpty()) {
+                try {
+                    r.setAuditTime(LocalDateTime.parse(parts[9], RESERVE_TIME_FMT));
+                } catch (Exception ignore) {
+                    r.setAuditTime(null);
+                }
+            }
             return r;
         } catch (Exception e) {
             return null;

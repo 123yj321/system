@@ -19,6 +19,8 @@ public class ReserveRecord {
     private LocalDateTime reserveEndTime;   // 预约使用结束时间
     private ReserveStatus status;        // 预约状态
     private String remark;               // 预约备注（可选）
+    private String rejectReason;         // 驳回原因（仅 REJECT 状态有值）
+    private LocalDateTime auditTime;     // 审核时间（审核通过/驳回时回填）
 
     public ReserveRecord() {
     }
@@ -100,11 +102,40 @@ public class ReserveRecord {
         this.remark = remark;
     }
 
+    public String getRejectReason() {
+        return rejectReason;
+    }
+
+    public void setRejectReason(String rejectReason) {
+        this.rejectReason = rejectReason;
+    }
+
+    public LocalDateTime getAuditTime() {
+        return auditTime;
+    }
+
+    public void setAuditTime(LocalDateTime auditTime) {
+        this.auditTime = auditTime;
+    }
+
     @Override
     public String toString() {
-        return "预约记录{recordId='" + recordId + "', 资源ID='" + resourceId
-                + "', 申请人='" + applicantUsername + "', 申请时间=" + applyTime.format(FMT)
-                + ", 开始=" + reserveStartTime.format(FMT) + ", 结束=" + reserveEndTime.format(FMT)
-                + ", 状态=" + status.getText() + "(" + status + "), 备注='" + remark + "'}";
+        StringBuilder sb = new StringBuilder();
+        sb.append("预约记录{recordId='").append(recordId)
+                .append("', 资源ID='").append(resourceId)
+                .append("', 申请人='").append(applicantUsername)
+                .append("', 申请时间=").append(applyTime == null ? "null" : applyTime.format(FMT))
+                .append(", 开始=").append(reserveStartTime == null ? "null" : reserveStartTime.format(FMT))
+                .append(", 结束=").append(reserveEndTime == null ? "null" : reserveEndTime.format(FMT))
+                .append(", 状态=").append(status.getText()).append("(").append(status).append(")")
+                .append(", 备注='").append(remark == null ? "" : remark).append("'");
+        if (auditTime != null) {
+            sb.append(", 审核时间=").append(auditTime.format(FMT));
+        }
+        if (rejectReason != null && !rejectReason.isEmpty()) {
+            sb.append(", 驳回原因='").append(rejectReason).append("'");
+        }
+        sb.append("}");
+        return sb.toString();
     }
 }

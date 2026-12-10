@@ -21,7 +21,14 @@ public interface ReserveService {
 
     Result<Void> cancel(User currentUser, String recordId);
 
-    Result<Void> audit(User currentUser, String recordId, boolean pass);
+    /**
+     * 审核预约：pass=true 为通过，pass=false 为驳回。
+     * 驳回时 rejectReason 必填，会写入记录并回填审核时间。
+     */
+    Result<Void> audit(User currentUser, String recordId, boolean pass, String rejectReason);
+
+    /** 查询全部待审核（PENDING）预约，仅管理员可用 */
+    Result<List<ReserveRecord>> listPending(User currentUser);
 
     Result<List<ReserveRecord>> search(User currentUser, String resourceId, String applicant, String statusStr);
 }
