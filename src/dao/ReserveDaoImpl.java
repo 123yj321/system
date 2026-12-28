@@ -10,10 +10,18 @@ import java.util.List;
  */
 public class ReserveDaoImpl implements ReserveDao {
 
+    // 饿汉式单例：类加载时即创建唯一实例，全局唯一且线程安全
+    private static final ReserveDao INSTANCE = new ReserveDaoImpl();
+
     private final List<ReserveRecord> reserveList;
 
-    public ReserveDaoImpl() {
+    /** 私有构造，禁止外部 new；实例化时加载一次磁盘数据 */
+    private ReserveDaoImpl() {
         this.reserveList = FileUtil.loadReserveRecords();
+    }
+
+    public static ReserveDao getInstance() {
+        return INSTANCE;
     }
 
     @Override

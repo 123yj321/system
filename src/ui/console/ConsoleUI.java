@@ -1,11 +1,5 @@
 package ui.console;
 
-import dao.ReserveDao;
-import dao.ReserveDaoImpl;
-import dao.ResourceDao;
-import dao.ResourceDaoImpl;
-import dao.UserDao;
-import dao.UserDaoImpl;
 import entity.CampusResource;
 import entity.ReserveRecord;
 import entity.User;
@@ -48,13 +42,11 @@ public class ConsoleUI {
     }
 
     public static void main(String[] args) {
-        // 装配依赖（依赖倒置：面向接口组装）
-        UserDao userDao = new UserDaoImpl();
-        ResourceDao resourceDao = new ResourceDaoImpl();
-        ReserveDao reserveDao = new ReserveDaoImpl();
-        UserService userService = new UserServiceImpl(userDao);
-        ResourceService resourceService = new ResourceServiceImpl(resourceDao, reserveDao);
-        ReserveService reserveService = new ReserveServiceImpl(reserveDao, resourceDao);
+        // 装配依赖：通过单例 getInstance() 获取全局唯一 Service 实例（禁止直接 new）。
+        // Service 内部经 DaoFactory 装配 DAO 单例，磁盘文件仅在单例初始化时加载一次。
+        UserService userService = UserServiceImpl.getInstance();
+        ResourceService resourceService = ResourceServiceImpl.getInstance();
+        ReserveService reserveService = ReserveServiceImpl.getInstance();
 
         // 首次运行初始化内置数据
         userService.initDefaultData();

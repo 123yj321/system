@@ -1,5 +1,6 @@
 package service;
 
+import dao.DaoFactory;
 import dao.ReserveDao;
 import dao.ResourceDao;
 import entity.CampusResource;
@@ -22,12 +23,20 @@ import java.util.stream.Collectors;
  */
 public class ResourceServiceImpl implements ResourceService {
 
+    // 饿汉式单例：全局唯一实例，避免重复创建
+    private static final ResourceService INSTANCE = new ResourceServiceImpl();
+
     private final ResourceDao resourceDao;
     private final ReserveDao reserveDao;
 
-    public ResourceServiceImpl(ResourceDao resourceDao, ReserveDao reserveDao) {
-        this.resourceDao = resourceDao;
-        this.reserveDao = reserveDao;
+    /** 私有构造，内部经 DaoFactory 装配 DAO 单例（简单工厂 + 依赖倒置） */
+    private ResourceServiceImpl() {
+        this.resourceDao = DaoFactory.getResourceDao();
+        this.reserveDao = DaoFactory.getReserveDao();
+    }
+
+    public static ResourceService getInstance() {
+        return INSTANCE;
     }
 
     @Override

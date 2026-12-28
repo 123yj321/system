@@ -1,5 +1,6 @@
 package service;
 
+import dao.DaoFactory;
 import dao.UserDao;
 import entity.User;
 import exception.BusinessException;
@@ -16,10 +17,18 @@ import java.time.LocalDateTime;
  */
 public class UserServiceImpl implements UserService {
 
+    // 饿汉式单例：全局唯一实例，避免重复创建
+    private static final UserService INSTANCE = new UserServiceImpl();
+
     private final UserDao userDao;
 
-    public UserServiceImpl(UserDao userDao) {
-        this.userDao = userDao;
+    /** 私有构造，内部经 DaoFactory 装配 DAO 单例（简单工厂 + 依赖倒置） */
+    private UserServiceImpl() {
+        this.userDao = DaoFactory.getUserDao();
+    }
+
+    public static UserService getInstance() {
+        return INSTANCE;
     }
 
     @Override
