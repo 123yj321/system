@@ -14,12 +14,16 @@ import common.ResourceOccupiedException;
 import common.Result;
 import entity.CampusResource;
 import entity.ReserveRecord;
+import entity.ResourceStatDTO;
 import entity.User;
 import enums.ReserveStatus;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -262,6 +266,119 @@ public class ReserveServiceImpl implements ReserveService {
                     .sorted(Comparator.comparing(ReserveRecord::getRecordId))
                     .collect(Collectors.toList());
             return Result.success("查询成功，共找到 " + result.size() + " 条预约", result);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    // ===================== V4.1 高阶 Stream 统计报表 =====================
+    // 全部聚合逻辑使用 Stream 收集器完成，禁止 for 循环 + 手动 HashMap 计数。
+    // 统计为实时内存计算，每次调用重新读取 DAO 数据并聚合，不缓存静态报表。
+
+    /**
+     * 公共构建：按 resourceId 分组 → 聚合各状态计数 → 组装 ResourceStatDTO → 按 passCount 降序。
+     * 资源被删除（资源列表中查不到）时名称显示“资源已删除”；总申请为 0 时通过率为 0（避免除零）。
+     */
+    private List<ResourceStatDTO> buildResourceStatList(List<ReserveRecord> records, List<CampusResource> resources) {
+        // 分组：按资源 ID 归集预约记录（Collectors.groupingBy）
+        Map<String, List<ReserveRecord>> groupByResource = records.stream()
+                .collect(Collectors.groupingBy(ReserveRecord::getResourceId));
+
+        // 聚合 + 映射 + 排序（Stream 管道，无手动计数器）
+        return groupByResource.entrySet().stream()
+                .map(entry -> {
+                    String rid = entry.getKey();
+                    List<ReserveRecord> rs = entry.getValue();
+                    long total = rs.size();
+                    long pass = rs.stream().filter(r -> ReserveStatus.PASS.equals(r.getStatus())).count();
+                    long reject = rs.stream().filter(r -> ReserveStatus.REJECT.equals(r.getStatus())).count();
+                    long cancel = rs.stream().filter(r -> ReserveStatus.CANCEL.equals(r.getStatus())).count();
+                    double rate = total == 0 ? 0 : (double) pass / total;
+                    String resName = resources.stream()
+                            .filter(r -> rid.equals(r.getId()))
+                            .findFirst()
+                            .map(CampusResource::getName)
+                            .orElse("资源已删除");
+                    return new ResourceStatDTO(rid, resName, total, pass, reject, cancel, rate);
+                })
+                .sorted(Comparator.comparingLong(ResourceStatDTO::getPassCount).reversed())
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public Result<List<ResourceStatDTO>> statByResource(User currentUser) {
+        try {
+            checkAdminPermission(currentUser);
+            List<ResourceStatDTO> statList = buildResourceStatList(
+                    reserveDao.findAll(), resourceDao.findAll());
+            return Result.success("统计成功，共覆盖 " + statList.size() + " 个资源", statList);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    @Override
+    public Result<List<ResourceStatDTO>> topHotResources(User currentUser, int n) {
+        try {
+            checkAdminPermission(currentUser);
+            if (n <= 0) {
+                throw new ParamEmptyException("热门排行条数必须大于 0！");
+            }
+            // 按通过数降序后，用 limit(n) 截断 TopN
+            List<ResourceStatDTO> top = buildResourceStatList(
+                    reserveDao.findAll(), resourceDao.findAll()).stream()
+                    .limit(n)
+                    .collect(Collectors.toList());
+            return Result.success("热门资源 TOP " + n + " 统计成功", top);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    @Override
+    public Result<Map<String, long[]>> statByUser(User currentUser) {
+        try {
+            checkAdminPermission(currentUser);
+            List<ReserveRecord> records = reserveDao.findAll();
+            // 分组：按申请人归集（Collectors.groupingBy）
+            Map<String, List<ReserveRecord>> byUser = records.stream()
+                    .collect(Collectors.groupingBy(ReserveRecord::getApplicantUsername));
+
+            // 聚合：value 为 [总提交数, 通过数, 驳回数]，按总提交数降序，收集到 LinkedHashMap 保序
+            Map<String, long[]> result = byUser.entrySet().stream()
+                    .sorted(Comparator.comparingLong(
+                            (Map.Entry<String, List<ReserveRecord>> e) -> e.getValue().size()).reversed())
+                    .collect(Collectors.toMap(
+                            Map.Entry::getKey,
+                            e -> {
+                                List<ReserveRecord> rs = e.getValue();
+                                long total = rs.size();
+                                long pass = rs.stream()
+                                        .filter(r -> ReserveStatus.PASS.equals(r.getStatus())).count();
+                                long reject = rs.stream()
+                                        .filter(r -> ReserveStatus.REJECT.equals(r.getStatus())).count();
+                                return new long[]{total, pass, reject};
+                            },
+                            (a, b) -> a,
+                            LinkedHashMap::new));
+            return Result.success("统计成功，共覆盖 " + result.size() + " 个用户", result);
+        } catch (BusinessException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    @Override
+    public Result<Map<ReserveStatus, Long>> statGlobalOverview(User currentUser) {
+        try {
+            checkAdminPermission(currentUser);
+            List<ReserveRecord> records = reserveDao.findAll();
+            // 分组计数：按状态聚合数量（groupingBy + counting 下游收集器）
+            Map<ReserveStatus, Long> counts = records.stream()
+                    .collect(Collectors.groupingBy(ReserveRecord::getStatus, Collectors.counting()));
+            // 补全全部 4 种状态（无数据的状态补 0），全程 Stream 收集器
+            Map<ReserveStatus, Long> full = Arrays.stream(ReserveStatus.values())
+                    .collect(Collectors.toMap(s -> s, s -> counts.getOrDefault(s, 0L)));
+            return Result.success("全局预约状态汇总成功，预约总数 " + records.size(), full);
         } catch (BusinessException e) {
             return Result.fail(e.getMessage());
         }

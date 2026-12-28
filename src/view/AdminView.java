@@ -6,9 +6,12 @@ import controller.ReserveController;
 import controller.ResourceController;
 import entity.CampusResource;
 import entity.ReserveRecord;
+import entity.ResourceStatDTO;
 import entity.User;
+import enums.ReserveStatus;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 /**
@@ -42,6 +45,10 @@ public class AdminView {
             System.out.println("7. 查看待审核预约列表");
             System.out.println("8. 预约审核操作（通过/驳回）");
             System.out.println("9. 按条件查询预约");
+            System.out.println("10. 查看所有资源预约统计报表");
+            System.out.println("11. 查看热门资源 TOP 排行");
+            System.out.println("12. 查看全部用户预约统计");
+            System.out.println("13. 查看全局预约状态汇总");
             System.out.println("0. 退出登录");
             System.out.print("请选择：");
             String choice = scanner.nextLine();
@@ -191,10 +198,81 @@ public class AdminView {
                 }
                 break;
             }
+            case "10": {
+                Result<List<ResourceStatDTO>> r = reserveController.statByResource(currentUser);
+                System.out.println(r.getMsg());
+                if (r.isSuccess() && r.getData() != null) {
+                    if (r.getData().isEmpty()) {
+                        System.out.println("暂无统计数据。");
+                    } else {
+                        System.out.println("===== 资源预约统计报表（按通过数降序）=====");
+                        printResourceStatList(r.getData());
+                    }
+                }
+                break;
+            }
+            case "11": {
+                System.out.print("请输入需要展示的热门排行条数（正整数）：");
+                String nStr = scanner.nextLine();
+                Result<List<ResourceStatDTO>> r = reserveController.topHotResources(currentUser, nStr);
+                System.out.println(r.getMsg());
+                if (r.isSuccess() && r.getData() != null) {
+                    if (r.getData().isEmpty()) {
+                        System.out.println("暂无统计数据。");
+                    } else {
+                        System.out.println("===== 热门资源 TOP 排行 =====");
+                        printResourceStatList(r.getData());
+                    }
+                }
+                break;
+            }
+            case "12": {
+                Result<Map<String, long[]>> r = reserveController.statByUser(currentUser);
+                System.out.println(r.getMsg());
+                if (r.isSuccess() && r.getData() != null) {
+                    if (r.getData().isEmpty()) {
+                        System.out.println("暂无统计数据。");
+                    } else {
+                        System.out.println("===== 用户预约统计（按总提交数降序）=====");
+                        printUserStatMap(r.getData());
+                    }
+                }
+                break;
+            }
+            case "13": {
+                Result<Map<ReserveStatus, Long>> r = reserveController.statGlobalOverview(currentUser);
+                System.out.println(r.getMsg());
+                if (r.isSuccess() && r.getData() != null) {
+                    System.out.println("===== 全局预约状态汇总 =====");
+                    printGlobalOverview(r.getData());
+                }
+                break;
+            }
             case "0":
                 break;
             default:
                 System.out.println("无效选项，请重新选择！");
+        }
+    }
+
+    // ===== View 层纯展示辅助（仅打印，不含业务逻辑）=====
+
+    private void printResourceStatList(List<ResourceStatDTO> list) {
+        for (ResourceStatDTO dto : list) {
+            System.out.println(dto.toString());
+        }
+    }
+
+    private void printUserStatMap(Map<String, long[]> map) {
+        for (Map.Entry<String, long[]> e : map.entrySet()) {
+            long[] v = e.getValue();
+            System.out.println("用户=" + e.getKey() + " | 总提交=" + v[0] + " | 通过=" + v[1] + " | 驳回=" + v[2]);
+        }
+    }
+
+    private void printGlobalOverview(Map<ReserveStatus, Long> map) {
+        for (ReserveStatus s : ReserveStatus.values()) {
+            System.out.println(s.getText() + "(" + s + ")：" + map.getOrDefault(s, 0L) + " 条");
         }
     }
 }
