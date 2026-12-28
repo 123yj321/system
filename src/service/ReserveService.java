@@ -1,9 +1,9 @@
 package service;
 
+import common.Result;
 import entity.ReserveRecord;
-import entity.ReserveStatus;
 import entity.User;
-import utils.Result;
+import enums.ReserveStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;

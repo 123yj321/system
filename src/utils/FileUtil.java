@@ -2,8 +2,8 @@ package utils;
 
 import entity.CampusResource;
 import entity.ReserveRecord;
-import entity.ReserveStatus;
 import entity.User;
+import enums.ReserveStatus;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -53,7 +53,7 @@ public class FileUtil {
                 }
             }
         } catch (IOException e) {
-            System.out.println("加载用户数据失败：" + e.getMessage());
+            // 加载失败静默返回空集合；IO 输出统一收敛到 View 层
         }
         return list;
     }
@@ -67,7 +67,7 @@ public class FileUtil {
                 }
             }
         } catch (IOException e) {
-            System.out.println("保存用户数据失败：" + e.getMessage());
+            // 保存失败静默；IO 输出统一收敛到 View 层
         }
     }
 
@@ -115,7 +115,7 @@ public class FileUtil {
                 }
             }
         } catch (IOException e) {
-            System.out.println("加载资源数据失败：" + e.getMessage());
+            // 加载失败静默返回空集合；IO 输出统一收敛到 View 层
         }
         return list;
     }
@@ -129,7 +129,7 @@ public class FileUtil {
                 }
             }
         } catch (IOException e) {
-            System.out.println("保存资源数据失败：" + e.getMessage());
+            // 保存失败静默；IO 输出统一收敛到 View 层
         }
     }
 
@@ -172,7 +172,7 @@ public class FileUtil {
                 }
             }
         } catch (IOException e) {
-            System.out.println("加载预约数据失败：" + e.getMessage());
+            // 加载失败静默返回空集合；IO 输出统一收敛到 View 层
         }
         return list;
     }
@@ -186,7 +186,7 @@ public class FileUtil {
                 }
             }
         } catch (IOException e) {
-            System.out.println("保存预约数据失败：" + e.getMessage());
+            // 保存失败静默；IO 输出统一收敛到 View 层
         }
     }
 

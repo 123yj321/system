@@ -1,7 +1,7 @@
 package service;
 
 import entity.User;
-import utils.Result;
+import common.Result;
 
 /**
  * 用户业务接口（业务逻辑层：只做业务校验与流程，返回 Result）

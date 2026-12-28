@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 预约不可取消异常（当前预约状态不允许取消，如已驳回 / 已取消）

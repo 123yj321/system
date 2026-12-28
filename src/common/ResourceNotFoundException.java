@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 资源不存在异常（按 ID 查找资源失败时抛出）

@@ -1,5 +1,6 @@
 package entity;
 
+import enums.ReserveStatus;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 

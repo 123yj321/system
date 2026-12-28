@@ -2,7 +2,7 @@ package service;
 
 import entity.CampusResource;
 import entity.User;
-import utils.Result;
+import common.Result;
 
 import java.util.List;
 

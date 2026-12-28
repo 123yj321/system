@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 预约时间冲突异常（同一资源已通过预约时间段重叠时抛出）

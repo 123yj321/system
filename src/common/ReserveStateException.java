@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 预约状态非法异常（对不允许的状态执行操作时抛出，如取消已驳回的预约）

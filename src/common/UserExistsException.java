@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 用户已存在异常（注册查重失败时抛出）

@@ -3,12 +3,12 @@ package service;
 import dao.DaoFactory;
 import dao.UserDao;
 import entity.User;
-import exception.BusinessException;
-import exception.ParamEmptyException;
-import exception.PasswordErrorException;
-import exception.UserExistsException;
-import exception.UserNotFoundException;
-import utils.Result;
+import common.BusinessException;
+import common.ParamEmptyException;
+import common.PasswordErrorException;
+import common.Result;
+import common.UserExistsException;
+import common.UserNotFoundException;
 
 import java.time.LocalDateTime;
 

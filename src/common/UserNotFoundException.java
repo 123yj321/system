@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 用户不存在异常（登录时查无此用户抛出）

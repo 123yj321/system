@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 资源被占用异常（预约提交时资源处于 OCCUPIED 状态，禁止预约）

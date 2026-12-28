@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 密码错误异常（登录时密码不匹配抛出）

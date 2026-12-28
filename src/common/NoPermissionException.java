@@ -1,4 +1,4 @@
-package exception;
+package common;
 
 /**
  * 权限不足异常（学生尝试执行管理员操作时抛出）
