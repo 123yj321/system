@@ -1,6 +1,7 @@
 package common;
 
 import common.annotation.OperationLog;
+import common.util.ObjectReflectUtil;
 import dao.DaoFactory;
 import dao.OperationLogDao;
 import entity.OperationLogRecord;
@@ -164,7 +165,8 @@ public class LogAspect {
             } else if (args[i] instanceof User) {
                 parts[i] = "User{username=" + ((User) args[i]).getUsername() + "}";
             } else {
-                parts[i] = String.valueOf(args[i]);
+                // 通用实体/对象入参：通过反射工具序列化，无需为每个实体单独写 toString 拼接
+                parts[i] = ObjectReflectUtil.objectToString(args[i]);
             }
         }
         return "[" + String.join(", ", parts) + "]";
@@ -180,7 +182,8 @@ public class LogAspect {
             String dataType = r.getData() == null ? "null" : r.getData().getClass().getSimpleName();
             return "Result{success=" + r.isSuccess() + ", msg=" + r.getMsg() + ", data=" + dataType + "}";
         }
-        return String.valueOf(result);
+        // 非 Result 返回值：通过反射工具序列化
+        return ObjectReflectUtil.objectToString(result);
     }
 
     /** 不修改方法签名地抛出受检/非受检异常（泛型擦除技巧） */
