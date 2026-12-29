@@ -4,6 +4,7 @@ import entity.CampusResource;
 import utils.FileUtil;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 校园资源数据访问实现：持有内存集合并负责文件持久化。
@@ -17,7 +18,8 @@ public class ResourceDaoImpl implements ResourceDao {
 
     /** 私有构造，禁止外部 new；实例化时加载一次磁盘数据 */
     private ResourceDaoImpl() {
-        this.resourceList = FileUtil.loadResources();
+        // V5.0 并发安全：内存集合改用 CopyOnWriteArrayList（读多写少），并发读流不抛 ConcurrentModificationException
+        this.resourceList = new CopyOnWriteArrayList<>(FileUtil.loadResources());
     }
 
     public static ResourceDao getInstance() {

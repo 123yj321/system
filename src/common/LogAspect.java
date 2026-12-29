@@ -2,8 +2,8 @@ package common;
 
 import common.annotation.OperationLog;
 import common.util.ObjectReflectUtil;
+import common.util.ThreadPoolUtil;
 import dao.DaoFactory;
-import dao.OperationLogDao;
 import entity.OperationLogRecord;
 import entity.User;
 
@@ -117,12 +117,19 @@ public class LogAspect {
             String exceptionMsg = error == null ? ""
                     : error.getClass().getSimpleName() + ": " + error.getMessage();
 
-            OperationLogRecord record = new OperationLogRecord(logId, username, operateTime,
+            final OperationLogRecord record = new OperationLogRecord(logId, username, operateTime,
                     methodFullName, annotation.value(), params, resultInfo, exceptionMsg);
-            OperationLogDao logDao = DaoFactory.getOperationLogDao();
-            logDao.add(record);
+            // V5.0 异步日志写入：组装好日志后提交线程池后台落盘，不阻塞业务主流程；
+            // 日志失败（含异步线程内异常）必须静默，不得影响业务主流程
+            ThreadPoolUtil.execute(() -> {
+                try {
+                    DaoFactory.getOperationLogDao().add(record);
+                } catch (Exception ignore) {
+                    // 异步日志失败静默
+                }
+            });
         } catch (Exception ignore) {
-            // 日志记录失败必须静默，不得影响业务主流程
+            // 日志组装失败必须静默，不得影响业务主流程
         }
     }
 

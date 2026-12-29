@@ -26,6 +26,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 /**
@@ -39,6 +41,8 @@ public class ReserveServiceImpl implements ReserveService {
 
     private final ReserveDao reserveDao;
     private final ResourceDao resourceDao;
+    /** V5.0 并发安全：预约写操作（申请/审核/取消）共享同一把锁，保证状态机流转与资源联动的原子性 */
+    private final Lock reserveLock = new ReentrantLock();
 
     /** 私有构造，内部经 DaoFactory 装配 DAO 单例（简单工厂 + 依赖倒置） */
     private ReserveServiceImpl() {
@@ -127,8 +131,11 @@ public class ReserveServiceImpl implements ReserveService {
     public Result<ReserveRecord> apply(User currentUser, String resourceId, LocalDateTime start, LocalDateTime end, String remark) {
         try {
             checkStudentPermission(currentUser);
-
-            CampusResource resource = resourceDao.findById(resourceId);
+            // V5.0 并发安全：预约写加锁，保证 冲突检测→生成ID→写入 的 check-then-act 原子性，
+            // 避免多用户并发预约时重复生成记录ID、漏检冲突导致数据错乱
+            reserveLock.lock();
+            try {
+                CampusResource resource = resourceDao.findById(resourceId);
             if (resource == null) {
                 throw new RecordNotFoundException("预约失败：资源 " + resourceId + " 不存在！");
             }
@@ -160,8 +167,11 @@ public class ReserveServiceImpl implements ReserveService {
 
             ReserveRecord record = new ReserveRecord(reserveDao.generateId(), resourceId, currentUser.getUsername(),
                     LocalDateTime.now(), start, end, ReserveStatus.PENDING, remark);
-            reserveDao.add(record);
-            return Result.success("预约申请提交成功，等待管理员审核！", record);
+                reserveDao.add(record);
+                return Result.success("预约申请提交成功，等待管理员审核！", record);
+            } finally {
+                reserveLock.unlock();
+            }
         } catch (BusinessException e) {
             return Result.fail(e.getMessage());
         }
@@ -172,11 +182,14 @@ public class ReserveServiceImpl implements ReserveService {
     public Result<Void> cancel(User currentUser, String recordId) {
         try {
             checkStudentPermission(currentUser);
-            ReserveRecord record = reserveDao.findById(recordId);
-            if (record == null) {
-                throw new RecordNotFoundException("操作失败：预约记录 " + recordId + " 不存在！");
-            }
-            // 权限：只能取消自己的预约
+            // V5.0 并发安全：取消写操作加锁，与 apply/audit 互斥
+            reserveLock.lock();
+            try {
+                ReserveRecord record = reserveDao.findById(recordId);
+                if (record == null) {
+                    throw new RecordNotFoundException("操作失败：预约记录 " + recordId + " 不存在！");
+                }
+                // 权限：只能取消自己的预约
             if (!currentUser.getUsername().equals(record.getApplicantUsername())) {
                 throw new NoPermissionException("取消失败：只能取消自己的预约记录！");
             }
@@ -197,8 +210,11 @@ public class ReserveServiceImpl implements ReserveService {
                     resourceDao.save();
                 }
             }
-            reserveDao.save();
-            return Result.success("取消预约成功！");
+                reserveDao.save();
+                return Result.success("取消预约成功！");
+            } finally {
+                reserveLock.unlock();
+            }
         } catch (BusinessException e) {
             return Result.fail(e.getMessage());
         }
@@ -209,11 +225,14 @@ public class ReserveServiceImpl implements ReserveService {
     public Result<Void> audit(User currentUser, String recordId, boolean pass, String rejectReason) {
         try {
             checkAdminPermission(currentUser);
-            ReserveRecord record = reserveDao.findById(recordId);
-            if (record == null) {
-                throw new RecordNotFoundException("操作失败：预约记录 " + recordId + " 不存在！");
-            }
-            // 状态机校验：仅 PENDING 可审核（通过→PASS / 驳回→REJECT），其余状态拦截
+            // V5.0 并发安全：审核写操作加锁，与 apply/cancel 互斥，保证预约状态机与资源状态联动一致
+            reserveLock.lock();
+            try {
+                ReserveRecord record = reserveDao.findById(recordId);
+                if (record == null) {
+                    throw new RecordNotFoundException("操作失败：预约记录 " + recordId + " 不存在！");
+                }
+                // 状态机校验：仅 PENDING 可审核（通过→PASS / 驳回→REJECT），其余状态拦截
             ReserveStatus target = pass ? ReserveStatus.PASS : ReserveStatus.REJECT;
             checkTransition(record.getStatus(), target);
 
@@ -239,6 +258,9 @@ public class ReserveServiceImpl implements ReserveService {
                 // 资源状态不变，保持可预约
                 reserveDao.save();
                 return Result.success("已驳回该预约申请，原因已记录，资源状态不变。");
+            }
+            } finally {
+                reserveLock.unlock();
             }
         } catch (BusinessException e) {
             return Result.fail(e.getMessage());

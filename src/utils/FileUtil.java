@@ -60,7 +60,9 @@ public class FileUtil {
         return list;
     }
 
-    public static void saveUsers(List<User> list) {
+    // V5.0 并发安全：文件写入方法全部 synchronized（锁 FileUtil.class），串行化多线程对同一/不同文件的写入，
+    // 避免多线程并发写同一文件导致内容交错、覆盖损坏；读取仅在启动单线程执行，无需加锁。
+    public static synchronized void saveUsers(List<User> list) {
         try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(USER_FILE), StandardCharsets.UTF_8))) {
             if (list != null) {
                 for (User u : list) {
@@ -122,7 +124,7 @@ public class FileUtil {
         return list;
     }
 
-    public static void saveResources(List<CampusResource> list) {
+    public static synchronized void saveResources(List<CampusResource> list) {
         try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(RESOURCE_FILE), StandardCharsets.UTF_8))) {
             if (list != null) {
                 for (CampusResource r : list) {
@@ -179,7 +181,7 @@ public class FileUtil {
         return list;
     }
 
-    public static void saveReserveRecords(List<ReserveRecord> list) {
+    public static synchronized void saveReserveRecords(List<ReserveRecord> list) {
         try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(RESERVE_FILE), StandardCharsets.UTF_8))) {
             if (list != null) {
                 for (ReserveRecord r : list) {
@@ -267,7 +269,7 @@ public class FileUtil {
         return list;
     }
 
-    public static void saveOperationLogs(List<OperationLogRecord> list) {
+    public static synchronized void saveOperationLogs(List<OperationLogRecord> list) {
         try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(OPERATION_LOG_FILE), StandardCharsets.UTF_8))) {
             if (list != null) {
                 for (OperationLogRecord r : list) {

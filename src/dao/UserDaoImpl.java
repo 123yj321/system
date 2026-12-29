@@ -4,6 +4,7 @@ import entity.User;
 import utils.FileUtil;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 用户数据访问实现：持有内存集合并负责文件持久化。
@@ -17,7 +18,8 @@ public class UserDaoImpl implements UserDao {
 
     /** 私有构造，禁止外部 new；实例化时加载一次磁盘数据 */
     private UserDaoImpl() {
-        this.userList = FileUtil.loadUsers();
+        // V5.0 并发安全：内存集合改用 CopyOnWriteArrayList（读多写少）
+        this.userList = new CopyOnWriteArrayList<>(FileUtil.loadUsers());
     }
 
     public static UserDao getInstance() {
