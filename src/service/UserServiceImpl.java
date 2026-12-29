@@ -1,5 +1,6 @@
 package service;
 
+import common.annotation.OperationLog;
 import dao.DaoFactory;
 import dao.UserDao;
 import entity.User;
@@ -40,6 +41,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @OperationLog("用户登录")
     public Result<User> login(String username, String password) {
         try {
             User matched = userDao.findByUsername(username);
@@ -57,6 +59,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @OperationLog("用户注册")
     public Result<User> register(String username, String password, String role) {
         try {
             validateUsername(username);

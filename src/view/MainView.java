@@ -2,6 +2,7 @@ package view;
 
 import common.BusinessException;
 import common.Result;
+import controller.OperationLogController;
 import controller.ReserveController;
 import controller.ResourceController;
 import controller.UserController;
@@ -25,6 +26,7 @@ public class MainView {
     private final UserController userController;
     private final ResourceController resourceController;
     private final ReserveController reserveController;
+    private final OperationLogController operationLogController;
     private User currentUser;
 
     public MainView() {
@@ -32,6 +34,8 @@ public class MainView {
         this.userController = new UserController();
         this.resourceController = new ResourceController();
         this.reserveController = new ReserveController();
+        // 构造时即触发 OperationLogDao 单例加载磁盘历史日志到内存
+        this.operationLogController = new OperationLogController();
     }
 
     public void start() {
@@ -91,7 +95,7 @@ public class MainView {
     private void dispatchRoleMenu() {
         boolean isAdmin = "admin".equals(currentUser.getRole());
         if (isAdmin) {
-            new AdminView(scanner, currentUser, resourceController, reserveController).show();
+            new AdminView(scanner, currentUser, resourceController, reserveController, operationLogController).show();
         } else {
             new StudentView(scanner, currentUser, resourceController, reserveController).show();
         }

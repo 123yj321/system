@@ -1,5 +1,6 @@
 package service;
 
+import common.annotation.OperationLog;
 import dao.DaoFactory;
 import dao.ReserveDao;
 import dao.ResourceDao;
@@ -122,6 +123,7 @@ public class ReserveServiceImpl implements ReserveService {
     }
 
     @Override
+    @OperationLog("提交预约申请")
     public Result<ReserveRecord> apply(User currentUser, String resourceId, LocalDateTime start, LocalDateTime end, String remark) {
         try {
             checkStudentPermission(currentUser);
@@ -166,6 +168,7 @@ public class ReserveServiceImpl implements ReserveService {
     }
 
     @Override
+    @OperationLog("取消预约")
     public Result<Void> cancel(User currentUser, String recordId) {
         try {
             checkStudentPermission(currentUser);
@@ -202,6 +205,7 @@ public class ReserveServiceImpl implements ReserveService {
     }
 
     @Override
+    @OperationLog("审核预约")
     public Result<Void> audit(User currentUser, String recordId, boolean pass, String rejectReason) {
         try {
             checkAdminPermission(currentUser);

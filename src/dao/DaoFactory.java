@@ -24,4 +24,8 @@ public class DaoFactory {
     public static ReserveDao getReserveDao() {
         return ReserveDaoImpl.getInstance();
     }
+
+    public static OperationLogDao getOperationLogDao() {
+        return OperationLogDaoImpl.getInstance();
+    }
 }

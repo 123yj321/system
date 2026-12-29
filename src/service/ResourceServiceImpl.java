@@ -1,5 +1,6 @@
 package service;
 
+import common.annotation.OperationLog;
 import dao.DaoFactory;
 import dao.ReserveDao;
 import dao.ResourceDao;
@@ -121,6 +122,7 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     @Override
+    @OperationLog("新增校园资源")
     public Result<CampusResource> add(User currentUser, String name, String type, String location, String description) {
         try {
             checkAdminPermission(currentUser);
@@ -136,6 +138,7 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     @Override
+    @OperationLog("修改校园资源")
     public Result<CampusResource> update(User currentUser, String id, String name, String type, String location, String status) {
         try {
             checkAdminPermission(currentUser);
@@ -165,6 +168,7 @@ public class ResourceServiceImpl implements ResourceService {
     }
 
     @Override
+    @OperationLog("删除校园资源")
     public Result<Void> delete(User currentUser, String id) {
         try {
             checkAdminPermission(currentUser);

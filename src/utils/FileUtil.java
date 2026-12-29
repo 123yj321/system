@@ -1,6 +1,7 @@
 package utils;
 
 import entity.CampusResource;
+import entity.OperationLogRecord;
 import entity.ReserveRecord;
 import entity.User;
 import enums.ReserveStatus;
@@ -28,6 +29,7 @@ public class FileUtil {
     private static final String USER_FILE = "user.txt";
     private static final String RESOURCE_FILE = "resource.txt";
     private static final String RESERVE_FILE = "reserve.txt";
+    private static final String OPERATION_LOG_FILE = "operation_log.txt";
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter RESERVE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -233,5 +235,87 @@ public class FileUtil {
 
     private static String safe(String s) {
         return s == null ? "" : s;
+    }
+
+    // ===================== V4.2 操作日志持久化 =====================
+    // 文件格式（8 字段，逗号分隔）：
+    //   logId,username,operateTime,methodFullName,operationDesc,params,resultInfo,exceptionMsg
+    // 自由文本字段（params/resultInfo/exceptionMsg 等）可能含逗号，写入前用 esc() 转义为全角逗号，
+    // 读取时用 unesc() 还原，保证字段数稳定、可正确切分。
+
+    public static List<OperationLogRecord> loadOperationLogs() {
+        List<OperationLogRecord> list = new ArrayList<>();
+        File file = new File(OPERATION_LOG_FILE);
+        if (!file.exists()) {
+            return list;
+        }
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty()) {
+                    continue;
+                }
+                OperationLogRecord r = parseOperationLog(line);
+                if (r != null) {
+                    list.add(r);
+                }
+            }
+        } catch (IOException e) {
+            // 加载失败静默返回空集合；IO 输出统一收敛到 View 层
+        }
+        return list;
+    }
+
+    public static void saveOperationLogs(List<OperationLogRecord> list) {
+        try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(OPERATION_LOG_FILE), StandardCharsets.UTF_8))) {
+            if (list != null) {
+                for (OperationLogRecord r : list) {
+                    bw.write(formatOperationLog(r));
+                    bw.newLine();
+                }
+            }
+        } catch (IOException e) {
+            // 保存失败静默；IO 输出统一收敛到 View 层
+        }
+    }
+
+    private static String formatOperationLog(OperationLogRecord r) {
+        String time = r.getOperateTime() == null ? "" : r.getOperateTime().format(FMT);
+        return esc(r.getLogId()) + "," + esc(r.getUsername()) + "," + time + ","
+                + esc(r.getMethodFullName()) + "," + esc(r.getOperationDesc()) + ","
+                + esc(r.getParams()) + "," + esc(r.getResultInfo()) + "," + esc(r.getExceptionMsg());
+    }
+
+    private static OperationLogRecord parseOperationLog(String line) {
+        String[] parts = line.split(",", 8);
+        if (parts.length < 8) {
+            return null;
+        }
+        try {
+            OperationLogRecord r = new OperationLogRecord();
+            r.setLogId(unesc(parts[0]));
+            r.setUsername(unesc(parts[1]));
+            String t = parts[2];
+            r.setOperateTime((t == null || t.isEmpty()) ? null : LocalDateTime.parse(t, FMT));
+            r.setMethodFullName(unesc(parts[3]));
+            r.setOperationDesc(unesc(parts[4]));
+            r.setParams(unesc(parts[5]));
+            r.setResultInfo(unesc(parts[6]));
+            r.setExceptionMsg(unesc(parts[7]));
+            return r;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 逗号转义：写入前把半角逗号替换为占位符 &#44;，避免破坏 CSV 字段切分；全角逗号不受影响 */
+    private static String esc(String s) {
+        return s == null ? "" : s.replace(",", "&#44;");
+    }
+
+    /** 逗号还原：读取后把占位符还原为半角逗号（与 esc 互逆，不破坏原文中的全角逗号） */
+    private static String unesc(String s) {
+        return s == null ? "" : s.replace("&#44;", ",");
     }
 }

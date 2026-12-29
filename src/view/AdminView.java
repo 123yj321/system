@@ -2,9 +2,11 @@ package view;
 
 import common.BusinessException;
 import common.Result;
+import controller.OperationLogController;
 import controller.ReserveController;
 import controller.ResourceController;
 import entity.CampusResource;
+import entity.OperationLogRecord;
 import entity.ReserveRecord;
 import entity.ResourceStatDTO;
 import entity.User;
@@ -24,13 +26,16 @@ public class AdminView {
     private final User currentUser;
     private final ResourceController resourceController;
     private final ReserveController reserveController;
+    private final OperationLogController operationLogController;
 
     public AdminView(Scanner scanner, User currentUser,
-                     ResourceController resourceController, ReserveController reserveController) {
+                     ResourceController resourceController, ReserveController reserveController,
+                     OperationLogController operationLogController) {
         this.scanner = scanner;
         this.currentUser = currentUser;
         this.resourceController = resourceController;
         this.reserveController = reserveController;
+        this.operationLogController = operationLogController;
     }
 
     public void show() {
@@ -49,6 +54,8 @@ public class AdminView {
             System.out.println("11. 查看热门资源 TOP 排行");
             System.out.println("12. 查看全部用户预约统计");
             System.out.println("13. 查看全局预约状态汇总");
+            System.out.println("14. 查询全部操作日志（按时间倒序）");
+            System.out.println("15. 按用户名筛选操作日志");
             System.out.println("0. 退出登录");
             System.out.print("请选择：");
             String choice = scanner.nextLine();
@@ -248,6 +255,34 @@ public class AdminView {
                 }
                 break;
             }
+            case "14": {
+                Result<List<OperationLogRecord>> r = operationLogController.listAll(currentUser);
+                System.out.println(r.getMsg());
+                if (r.isSuccess() && r.getData() != null) {
+                    if (r.getData().isEmpty()) {
+                        System.out.println("暂无操作日志。");
+                    } else {
+                        System.out.println("===== 全部操作日志（按操作时间倒序）=====");
+                        printLogList(r.getData());
+                    }
+                }
+                break;
+            }
+            case "15": {
+                System.out.print("请输入要筛选的用户名：");
+                String username = scanner.nextLine();
+                Result<List<OperationLogRecord>> r = operationLogController.listByUsername(currentUser, username);
+                System.out.println(r.getMsg());
+                if (r.isSuccess() && r.getData() != null) {
+                    if (r.getData().isEmpty()) {
+                        System.out.println("该用户暂无操作日志。");
+                    } else {
+                        System.out.println("===== 用户操作日志（按操作时间倒序）=====");
+                        printLogList(r.getData());
+                    }
+                }
+                break;
+            }
             case "0":
                 break;
             default:
@@ -273,6 +308,12 @@ public class AdminView {
     private void printGlobalOverview(Map<ReserveStatus, Long> map) {
         for (ReserveStatus s : ReserveStatus.values()) {
             System.out.println(s.getText() + "(" + s + ")：" + map.getOrDefault(s, 0L) + " 条");
+        }
+    }
+
+    private void printLogList(List<OperationLogRecord> list) {
+        for (OperationLogRecord log : list) {
+            System.out.println(log.toString());
         }
     }
 }
