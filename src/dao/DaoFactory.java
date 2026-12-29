@@ -1,31 +1,58 @@
 package dao;
 
+import common.util.ConfigUtil;
+
 /**
- * DAO 简单工厂：统一封装 DAO 实例的创建逻辑（对象创建与业务使用分离）。
+ * DAO 简单工厂（V5.2 配置驱动多存储方案）。
  *
- * 当前生产【文件版】DAO 单例；后续任务可扩展【数据库版】工厂，
- * Service 层只需面向 DaoFactory 索取 DAO 抽象，无需感知底层存储介质变化
- * （依赖倒置铺垫 + 迪米特法则：调用端不关心实例如何创建）。
+ * <p>根据 application.properties 的 storageType 动态生产【文件版】或【数据库版】DAO 实例：
+ * <ul>
+ *   <li>storageType=file → 返回 File*Dao 单例（默认，序列化文件存储）；</li>
+ *   <li>storageType=db → 返回 DB*Dao 单例（JDBC MySQL）。</li>
+ * </ul>
+ *
+ * <p>容错降级：当配置为 db 但数据库不可用（驱动缺失 / 连接失败）时，
+ * 自动降级为文件存储并输出一次提示，保证原有业务功能不受影响、程序不崩溃。
+ * Service 层只面向本工厂索取 DAO 抽象，不感知底层存储介质（依赖倒置 + 迪米特法则）。
  */
 public class DaoFactory {
+
+    /** 实际生效的存储介质：db 探测可用则为 true，否则一律降级为 false（文件存储） */
+    private static final boolean USE_DB;
+
+    static {
+        boolean useDb = false;
+        if ("db".equals(ConfigUtil.getStorageType())) {
+            try {
+                DBUtil.testConnection();
+                useDb = true;
+                System.out.println("[DaoFactory] 已启用数据库持久化（storageType=db）。");
+            } catch (Exception e) {
+                System.err.println("[DaoFactory] 数据库不可用（" + e.getMessage()
+                        + "），已自动降级为文件存储，业务功能不受影响。");
+                useDb = false;
+            }
+        }
+        USE_DB = useDb;
+    }
 
     /** 工厂类禁止实例化 */
     private DaoFactory() {
     }
 
     public static UserDao getUserDao() {
-        return UserDaoImpl.getInstance();
+        return USE_DB ? DBUserDao.getInstance() : FileUserDao.getInstance();
     }
 
     public static ResourceDao getResourceDao() {
-        return ResourceDaoImpl.getInstance();
+        return USE_DB ? DBResourceDao.getInstance() : FileResourceDao.getInstance();
     }
 
     public static ReserveDao getReserveDao() {
-        return ReserveDaoImpl.getInstance();
+        return USE_DB ? DBReserveDao.getInstance() : FileReserveDao.getInstance();
     }
 
     public static OperationLogDao getOperationLogDao() {
-        return OperationLogDaoImpl.getInstance();
+        return USE_DB ? DBOperationLogDao.getInstance() : FileOperationLogDao.getInstance();
     }
 }

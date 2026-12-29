@@ -7,17 +7,18 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 预约记录数据访问实现：持有内存集合并负责文件持久化。
+ * 预约记录数据访问实现【文件版】（V5.2 持久层多存储方案）：
+ * 持有内存集合并负责 reserve.txt 持久化，行为与原 ReserveDaoImpl 完全一致。
  */
-public class ReserveDaoImpl implements ReserveDao {
+public class FileReserveDao implements ReserveDao {
 
     // 饿汉式单例：类加载时即创建唯一实例，全局唯一且线程安全
-    private static final ReserveDao INSTANCE = new ReserveDaoImpl();
+    private static final ReserveDao INSTANCE = new FileReserveDao();
 
     private final List<ReserveRecord> reserveList;
 
     /** 私有构造，禁止外部 new；实例化时加载一次磁盘数据 */
-    private ReserveDaoImpl() {
+    private FileReserveDao() {
         // V5.0 并发安全：内存集合改用 CopyOnWriteArrayList（读多写少），并发读流不抛 ConcurrentModificationException
         this.reserveList = new CopyOnWriteArrayList<>(FileUtil.loadReserveRecords());
     }

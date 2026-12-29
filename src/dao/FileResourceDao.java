@@ -7,17 +7,18 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 校园资源数据访问实现：持有内存集合并负责文件持久化。
+ * 校园资源数据访问实现【文件版】（V5.2 持久层多存储方案）：
+ * 持有内存集合并负责 resource.txt 持久化，行为与原 ResourceDaoImpl 完全一致。
  */
-public class ResourceDaoImpl implements ResourceDao {
+public class FileResourceDao implements ResourceDao {
 
     // 饿汉式单例：类加载时即创建唯一实例，全局唯一且线程安全
-    private static final ResourceDao INSTANCE = new ResourceDaoImpl();
+    private static final ResourceDao INSTANCE = new FileResourceDao();
 
     private final List<CampusResource> resourceList;
 
     /** 私有构造，禁止外部 new；实例化时加载一次磁盘数据 */
-    private ResourceDaoImpl() {
+    private FileResourceDao() {
         // V5.0 并发安全：内存集合改用 CopyOnWriteArrayList（读多写少），并发读流不抛 ConcurrentModificationException
         this.resourceList = new CopyOnWriteArrayList<>(FileUtil.loadResources());
     }
